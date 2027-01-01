@@ -1,0 +1,74 @@
+substitutions:
+  _ACTIVE_URL_FILE: txt/active_url.txt
+  _ACTIVE_CONTAINER_FILE: txt/active_container.txt
+  _MAX_EXIT_CODE: '100'
+
+steps:
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'check-active-url-health-and-ready'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        EXIT_CODE=0
+        MAX_EXIT_CODE=${_MAX_EXIT_CODE}
+
+        if [ ! -f "${_ACTIVE_CONTAINER_FILE}" ]; then
+          echo "FAIL: ${_ACTIVE_CONTAINER_FILE} not found."
+          exit 1
+        fi
+        CONTAINER_NAME=$(tr -d '[:space:]' < "${_ACTIVE_CONTAINER_FILE}")
+
+        if [ ! -f "${_ACTIVE_URL_FILE}" ]; then
+          echo "FAIL: ${_ACTIVE_URL_FILE} not found."
+          exit 1
+        fi
+        ACTIVE_URL=$(tr -d '[:space:]' < "${_ACTIVE_URL_FILE}")
+
+        while [ "$$EXIT_CODE" -lt "$$MAX_EXIT_CODE" ]; do
+          # 1. Check .State.Running for whichever container is active
+          RUNNING=$(docker inspect -f '{{.State.Running}}' "$$CONTAINER_NAME" 2>/dev/null || echo "false")
+
+          if [ "$$RUNNING" != "true" ]; then
+            EXIT_CODE=$$((EXIT_CODE + 1))
+            echo "WARN: Container '$$CONTAINER_NAME' is NOT running (.State.Running=$$RUNNING). EXIT_CODE=$$EXIT_CODE/$$MAX_EXIT_CODE"
+
+            if [ "$$EXIT_CODE" -ge "$$MAX_EXIT_CODE" ]; then
+              echo "ISSUE: Container '$$CONTAINER_NAME' reached the max threshold exit code ($$MAX_EXIT_CODE). Stopping pipeline."
+              exit "$$EXIT_CODE"
+            fi
+
+            echo "Restarting '$$CONTAINER_NAME'..."
+            docker start "$$CONTAINER_NAME" >/dev/null 2>&1 || true
+            sleep 2
+            continue
+          fi
+
+          # 2. Check /health and /ready on active URL
+          echo "OK: Container '$$CONTAINER_NAME' is running. Checking $$ACTIVE_URL/health and $$ACTIVE_URL/ready..."
+          HEALTH=$(curl -s --max-time 5 "$$ACTIVE_URL/health")
+          READY_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "$$ACTIVE_URL/ready")
+
+          echo "Health response: $$HEALTH"
+          echo "Ready status code: $$READY_CODE"
+
+          if echo "$$HEALTH" | grep -q '"status":"ok"' && [ "$$READY_CODE" -eq 200 ]; then
+            echo "PASS: $$CONTAINER_NAME ($$ACTIVE_URL) is healthy and ready (EXIT_CODE=$$EXIT_CODE)."
+            exit 0
+          else
+            EXIT_CODE=$$((EXIT_CODE + 1))
+            echo "FAIL: Health/Ready check failed for $$ACTIVE_URL. EXIT_CODE=$$EXIT_CODE/$$MAX_EXIT_CODE"
+
+            if [ "$$EXIT_CODE" -ge "$$MAX_EXIT_CODE" ]; then
+              echo "ISSUE: Container '$$CONTAINER_NAME' reached the max threshold exit code ($$MAX_EXIT_CODE). Stopping pipeline."
+              exit "$$EXIT_CODE"
+            fi
+
+            echo "Restarting '$$CONTAINER_NAME' and retrying..."
+            docker restart "$$CONTAINER_NAME" >/dev/null 2>&1 || true
+            sleep 2
+          fi
+        done
+
+options:
+  logging: CLOUD_LOGGING_ONLY

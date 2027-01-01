@@ -1,0 +1,36 @@
+name: Dispatch to Cloud Build
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+
+jobs:
+  trigger-cloud-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Run Cloud Build for Pull Request
+        if: github.event_name == 'pull_request'
+        run: |
+          gcloud builds submit \
+            --config=cloudbuild/cloudbuild_pull.yaml \
+            --substitutions=SHORT_SHA=${{ github.sha }}
+
+      - name: Run Cloud Build for Push to main
+        if: github.event_name == 'push'
+        run: |
+          gcloud builds submit \
+            --config=cloudbuild/cloudbuild_push.yaml \
+            --substitutions=SHORT_SHA=${{ github.sha }}

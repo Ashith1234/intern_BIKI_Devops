@@ -1,0 +1,43 @@
+substitutions:
+  _PORT: '8081'
+  _DEMO_FAIL: '0'
+  _COMMIT_ID: ''
+
+steps:
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'build-run-and-check-push'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        chmod +x script/check_push.sh script/check_pull.sh script/gate.sh
+
+        if [ -n "${_COMMIT_ID}" ]; then
+          SHORT_SHA="${_COMMIT_ID}"
+        else
+          SHORT_SHA=$(git rev-parse --short HEAD)
+        fi
+        CONTAINER_NAME="biki-$$SHORT_SHA"
+        CANDIDATE_URL="http://127.0.0.1:${_PORT}"
+
+        echo "Building biki-api:$$SHORT_SHA..."
+        docker build -t "biki-api:$$SHORT_SHA" .
+
+        echo "Starting $$CONTAINER_NAME on port ${_PORT} (RELEASE=$$SHORT_SHA, DEMO_FAIL=${_DEMO_FAIL})..."
+        docker rm -f "$$CONTAINER_NAME" >/dev/null 2>&1 || true
+        docker run -d --name "$$CONTAINER_NAME" -p "${_PORT}:8080" -e RELEASE="$$SHORT_SHA" -e DEMO_FAIL="${_DEMO_FAIL}" "biki-api:$$SHORT_SHA"
+        sleep 2
+        echo ""
+
+        echo "Running check_push.sh..."
+        if ./script/check_push.sh "$$CONTAINER_NAME" "$$CANDIDATE_URL"; then
+          echo "PUSH SUCCESS: $$CONTAINER_NAME is promoted and verified."
+          exit 0
+        else
+          echo "PUSH FAILED: Removing broken container $$CONTAINER_NAME. Previous active container stays live."
+          docker rm -f "$$CONTAINER_NAME" >/dev/null 2>&1 || true
+          exit 1
+        fi
+
+options:
+  logging: CLOUD_LOGGING_ONLY

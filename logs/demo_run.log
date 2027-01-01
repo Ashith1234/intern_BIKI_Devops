@@ -1,0 +1,89 @@
+
+================================================
+  NOTE: SIMULATED LOCAL RUN (No GCP required)
+================================================
+  Equivalent GCP commands:
+    1. Push (healthy): gcloud builds submit --config=cloudbuild/cloudbuild_push.yaml --substitutions=_PORT=8080,_DEMO_FAIL=0,_COMMIT_ID=demo-a
+    2. Push (fail):    gcloud builds submit --config=cloudbuild/cloudbuild_push.yaml --substitutions=_PORT=8081,_DEMO_FAIL=1,_COMMIT_ID=demo-b
+    3. Pull check:     gcloud builds submit --config=cloudbuild/cloudbuild_pull.yaml
+================================================
+
+
+================================================
+  TEST 1 DEMO - HEALTHY PUSH (demo-a, port 8080)
+================================================
+
+DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
+            Install the buildx component to build images with BuildKit:
+            https://docs.docker.com/go/buildx/
+
+  Building biki-api:demo-a...
+  sha256:2980e55ba89153beac5559c9a92d619a731b3910d4f74928c60d1a6e8dc6cbad
+  Starting biki-demo-a on port 8080 (RELEASE=demo-a, DEMO_FAIL=0)...
+  94069fda500ff6630725701b4d527ef9c17de0ffe9bb34f15589b56e8f5cf50a
+  
+  Running check_push.sh...
+  1. Checking .State.Running for 'biki-demo-a'...
+  OK: Container 'biki-demo-a' is running.
+  2. Checking http://127.0.0.1:8080/health...
+  Health response: {"status":"ok","release":"demo-a"}
+  3. Checking http://127.0.0.1:8080/ready...
+  Ready status code: 200
+  PASS: Candidate 'biki-demo-a' is healthy and ready (200). Calling gate.sh...
+  Updating active state -> biki-demo-a (http://127.0.0.1:8080, release=demo-a)...
+  Running backup verification via ./script/check_pull.sh http://127.0.0.1:8080...
+  Health response: {"status":"ok","release":"demo-a"}
+  Ready status code: 200
+  Result: OK - App is healthy and ready.
+  GATE PASSED: 'biki-demo-a' is now active at http://127.0.0.1:8080.
+  PUSH SUCCESS: biki-demo-a is promoted and verified.
+
+  >> Active State:
+     container : biki-demo-a
+     url       : http://127.0.0.1:8080
+     release   : demo-a
+
+
+================================================
+  TEST 2 DEMO - FAILING PUSH (demo-b, DEMO_FAIL=1, port 8081)
+================================================
+
+DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
+            Install the buildx component to build images with BuildKit:
+            https://docs.docker.com/go/buildx/
+
+  Building biki-api:demo-b...
+  sha256:2980e55ba89153beac5559c9a92d619a731b3910d4f74928c60d1a6e8dc6cbad
+  Starting biki-demo-b on port 8081 (RELEASE=demo-b, DEMO_FAIL=1)...
+  13450fa899a9cf76a0da68066dfc197ec606b02499df06a5537521c00ba24e42
+  
+  Running check_push.sh...
+  1. Checking .State.Running for 'biki-demo-b'...
+  OK: Container 'biki-demo-b' is running.
+  2. Checking http://127.0.0.1:8081/health...
+  Health response: {"status":"ok","release":"demo-b"}
+  3. Checking http://127.0.0.1:8081/ready...
+  Ready status code: 503
+  FAIL: /ready returned HTTP 503 (expected 200). Blocking gate.sh.
+  PUSH FAILED: Removing broken container biki-demo-b. Previous active container stays live.
+
+  >> Active State (must still be demo-a):
+     container : biki-demo-a
+     url       : http://127.0.0.1:8080
+     release   : demo-a
+
+
+================================================
+  TEST 3 DEMO - PULL CHECK (active container)
+================================================
+
+  OK: Container 'biki-demo-a' is running. Checking http://127.0.0.1:8080/health and http://127.0.0.1:8080/ready...
+  Health response: {"status":"ok","release":"demo-a"}
+  Ready status code: 200
+  PASS: biki-demo-a (http://127.0.0.1:8080) is healthy and ready (EXIT_CODE=0).
+
+
+================================================
+  DEMO COMPLETE
+================================================
+
