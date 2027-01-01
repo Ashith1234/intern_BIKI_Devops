@@ -73,3 +73,13 @@ GitHub Actions (Push / Merge trigger)
 
 * [DEMO_README.md](./DEMO_README.md) — How to run the local demo (`./script/demo.sh`)
 * [RUNBOOK.md](./RUNBOOK.md) — IAM permissions, keyless secrets, `503` log query/alert, and cleanup
+
+---
+
+## AI Assistance Disclosure
+
+I used my own logical thinking, experience, and skills to design the pipeline abstract, workflow, and pseudocode for the scripts.
+- **Gemini:** Used to write, refine, and debug the final scripts based on the logic and pseudocode I built.
+- **Claude:** Used to review and check the final output.
+
+All final execution, container checks, rollback verification (`/ready` `503` handling), and log captures via `./script/demo.sh` were run and verified locally.
